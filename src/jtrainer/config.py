@@ -67,7 +67,7 @@ class LLM:
     effort: str = "low"
     judge_max_tokens: int = 2048
     tag_max_tokens: int = 2048
-    batch_size: int = 10000
+    batch_size: int = 20000
 
 
 @dataclass

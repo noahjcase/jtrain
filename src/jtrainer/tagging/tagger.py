@@ -225,9 +225,17 @@ class Tagger:
             else ("AND NOT c.needs_media AND NOT c.is_tournament AND NOT c.is_special")
         )
         untagged = "TRUE" if include_tagged else "t.clue_id IS NULL"
+        pending = (
+            ""
+            if include_tagged
+            else (
+                " AND c.clue_id NOT IN (SELECT i.clue_id FROM tag_batch_items i "
+                "JOIN tag_batches b USING (batch_id) WHERE b.collected_at IS NULL)"
+            )
+        )
         sql = (
             f"SELECT c.clue_id FROM clues c LEFT JOIN ({current_tags_sql(self.taxonomy.version)})"
-            f" t USING (clue_id) WHERE {untagged} {where} ORDER BY c.clue_id"
+            f" t USING (clue_id) WHERE {untagged} {where}{pending} ORDER BY c.clue_id"
         )
         if limit:
             sql += f" LIMIT {int(limit)}"
@@ -278,6 +286,10 @@ class Tagger:
                 len(items),
                 to_db(self.clock.now()),
             ],
+        )
+        self.conn.executemany(
+            "INSERT INTO tag_batch_items VALUES (?, ?)",
+            [[batch_id, int(cid.removeprefix("clue-"))] for cid, _ in items],
         )
         report.submitted = len(items)
         return batch_id, report

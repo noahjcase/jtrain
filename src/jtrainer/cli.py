@@ -144,14 +144,19 @@ def cmd_tag(cfg: Config, args) -> int:
         )
         print("Review them in the TUI: `jtrain`, then t.")
     elif args.tag_cmd == "submit":
+        # --limit is the total; it goes out in batches of at most llm.batch_size.
         ids = tagger.untagged_clue_ids(limit=args.limit or cfg.llm.batch_size)
-        batch_id, report = tagger.submit_batch(client, ids)
-        print(
-            f"{report.from_cache} stored from cache; submitted {report.submitted} "
-            f"as batch {batch_id}"
-            if batch_id
-            else "nothing to submit"
-        )
+        if not ids:
+            print("nothing to submit")
+        size = cfg.llm.batch_size
+        for start in range(0, len(ids), size):
+            batch_id, report = tagger.submit_batch(client, ids[start : start + size])
+            print(
+                f"{report.from_cache} stored from cache; submitted {report.submitted} "
+                f"as batch {batch_id}"
+                if batch_id
+                else f"{report.from_cache} stored from cache; nothing to submit"
+            )
     elif args.tag_cmd == "collect":
         batches = (
             [args.batch]

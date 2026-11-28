@@ -60,6 +60,26 @@ def test_tag_requires_credentials(cfg_path, monkeypatch, capsys):
     assert "ANTHROPIC_API_KEY" in capsys.readouterr().out
 
 
+def test_tag_submit_splits_into_batches(cfg_path, monkeypatch, capsys):
+    from conftest import FakeLLM
+
+    from jtrainer import cli
+
+    cfg_path.write_text(cfg_path.read_text() + "[llm]\nbatch_size = 20\n")
+    main(["--config", str(cfg_path), "ingest", "--file", str(SAMPLE_TSV)])
+    fake = FakeLLM()
+    monkeypatch.setattr(cli, "_require_api", lambda cfg: fake)
+    assert main(["--config", str(cfg_path), "tag", "submit", "--limit", "45"]) == 0
+    assert [len(items) for items in fake.batches.values()] == [20, 20, 5]
+    ids = [cid for items in fake.batches.values() for cid, _ in items]
+    assert len(ids) == len(set(ids)) == 45
+    assert "submitted 5 as batch batch-3" in capsys.readouterr().out
+    # Nothing is resubmitted while those batches are uncollected.
+    main(["--config", str(cfg_path), "tag", "submit", "--limit", "45"])
+    later = [cid for items in list(fake.batches.values())[3:] for cid, _ in items]
+    assert not set(later) & set(ids)
+
+
 def test_golden_candidates(cfg_path, tmp_path, capsys):
     main(["--config", str(cfg_path), "ingest", "--file", str(SAMPLE_TSV)])
     from jtrainer import db as dbmod

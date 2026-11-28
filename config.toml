@@ -41,7 +41,7 @@ tag_model = "claude-haiku-5-5"
 effort = "low"
 judge_max_tokens = 2048
 tag_max_tokens = 2048
-batch_size = 10000
+batch_size = 20000         # per Message Batch; ~10 KB per request, API cap 256 MB (~23,900)
 
 [grading]
 fuzzy_high = 92        # token-sort ratio at or above -> correct

@@ -206,6 +206,25 @@ def test_batch_maps_custom_ids_and_handles_partial(setup):
     assert db.execute("SELECT collected_at IS NOT NULL FROM tag_batches").fetchone()[0]
 
 
+def test_clues_in_uncollected_batch_not_resubmitted(setup):
+    """A clue stays untagged until its batch is collected; submitting again in the
+    meantime must not send (and pay for) it twice."""
+    _, tagger, llm = setup
+    first = tagger.untagged_clue_ids(limit=5)
+    llm.register(tagger.request_for(first[0]), read("valid_paris.json"))
+    batch_id, report = tagger.submit_batch(llm, first)
+    assert report.submitted == 5
+    second = tagger.untagged_clue_ids(limit=5)
+    assert not set(first) & set(second)
+    _, report2 = tagger.submit_batch(llm, second)
+    assert report2.submitted == 5 and len(llm.batches) == 2
+    tagger.collect_batch(llm, batch_id)  # 1 tagged, 4 errored (unregistered)
+    # Collected: the failures become eligible again; the tagged clue does not.
+    again = set(tagger.untagged_clue_ids())
+    assert set(first[1:]) <= again and first[0] not in again
+    assert not set(second) & again  # still pending
+
+
 def test_batch_submit_skips_cached(setup):
     db, tagger, llm = setup
     cid = clue_id_by_response(db, "Paris")
