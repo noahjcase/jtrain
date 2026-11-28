@@ -75,3 +75,37 @@ def test_daily_double_wager_validation(db_loaded, clock, rng):
         assert screen.state.score == 500 and screen.state.coryat == 300
 
     run(app, scenario)
+
+
+def test_arrows_pass_over_played_clues(db_loaded, clock, rng):
+    """Played squares stay on the board as blanks the cursor can cross: with (0,1) and (0,2)
+    played, Down twice reaches (0,3), and Right from a blank reaches the next category."""
+    app = make_app(db_loaded, clock, rng)
+    spec = archived_game(db_loaded, dt.date(1999, 5, 10))
+    board = spec.boards[1]
+
+    async def scenario(pilot):
+        pilot.app.push_screen(GameScreen(pilot.app.service, spec))
+        await pilot.pause()
+        screen = pilot.app.screen
+        screen.state.played |= {board.cells[(0, 1)].clue_id, board.cells[(0, 2)].clue_id}
+        screen.show_board()
+        await pilot.pause()
+        assert screen.cursor == (0, 1)  # stays put on the played square
+        await pilot.press("enter")
+        await pilot.pause()
+        assert screen.phase == "board" and "has been played" in text_of(pilot.app, "#prompt")
+        await pilot.press("down")
+        await pilot.pause()
+        assert screen.cursor == (0, 2)  # onto a blank, no snapping back
+        await pilot.press("right")
+        await pilot.pause()
+        assert screen.cursor == (1, 2)
+        await pilot.press("left", "down")
+        await pilot.pause()
+        assert screen.cursor == (0, 3)
+        await pilot.press("enter")
+        await pilot.pause()
+        assert screen.phase == "answering" and screen.cell is board.cells[(0, 3)]
+
+    run(app, scenario)

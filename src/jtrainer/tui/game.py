@@ -24,6 +24,18 @@ from jtrainer.service import StudyService
 from jtrainer.tui.quiz import render_clue, render_verdict
 from jtrainer.tui.widgets import AnswerInput
 
+Pos = tuple[int, int]  # (column, row)
+
+MOVES: dict[str, Pos] = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
+
+
+def step_cursor(cursor: Pos, direction: Pos, n_cols: int, n_rows: int = 5) -> Pos:
+    """One square in the arrow's direction, clamped to the board. The cursor may rest on
+    played (blank) squares, so every remaining clue is reachable and gaps never block it."""
+    col = min(n_cols - 1, max(0, cursor[0] + direction[0]))
+    row = min(n_rows, max(1, cursor[1] + direction[1]))
+    return (col, row)
+
 
 class GameScreen(Screen):
     BINDINGS = [
@@ -143,12 +155,9 @@ class GameScreen(Screen):
         self.phase = "board"
         board = s.board
         assert board is not None
-        if (self.cursor[0], self.cursor[1]) not in board.cells or board.cells[
-            self.cursor
-        ].clue_id in s.played:
-            remaining = sorted(board.remaining(s.played), key=lambda c: (c.col, c.row))
-            if remaining:
-                self.cursor = (remaining[0].col, remaining[0].row)
+        # Keep the cursor where it is, even on a played square (a new round's board can be
+        # narrower, so clamp it).
+        self.cursor = step_cursor(self.cursor, (0, 0), len(board.categories))
         table = Table(show_header=True, expand=True, show_lines=True, padding=(0, 0))
         for name in board.categories:
             table.add_column(Text(name, justify="center", style="bold"), justify="center", ratio=1)
@@ -156,10 +165,11 @@ class GameScreen(Screen):
             cells = []
             for col in range(len(board.categories)):
                 cell = board.cells.get((col, row))
+                here = (col, row) == self.cursor
                 if cell is None or cell.clue_id in s.played:
-                    cells.append(Text(""))
+                    cells.append(Text(" " * 6, style="reverse" if here else ""))
                     continue
-                style = "reverse bold" if (col, row) == self.cursor else "bold yellow"
+                style = "reverse bold" if here else "bold yellow"
                 cells.append(Text(f"${cell.value:,}", style=style))
             table.add_row(*cells)
         self._main(table)
@@ -171,6 +181,7 @@ class GameScreen(Screen):
         assert s is not None and s.board is not None
         cell = s.board.cells.get(self.cursor)
         if cell is None or cell.clue_id in s.played:
+            self._prompt("[dim]That clue has been played · arrows move · Enter selects[/dim]")
             return
         self.cell = cell
         if cell.is_daily_double:
@@ -246,12 +257,10 @@ class GameScreen(Screen):
             self.choose(key)
             return True
         if self.phase == "board":
-            moves = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
-            if key in moves:
-                dx, dy = moves[key]
-                col = min(5, max(0, self.cursor[0] + dx))
-                row = min(5, max(1, self.cursor[1] + dy))
-                self.cursor = (col, row)
+            if key in MOVES:
+                assert self.state is not None and self.state.board is not None
+                n_cols = len(self.state.board.categories)
+                self.cursor = step_cursor(self.cursor, MOVES[key], n_cols)
                 self.show_board()
                 return True
             if key == "enter":
