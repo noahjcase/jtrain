@@ -26,6 +26,7 @@ from jtrainer.llm import (
 )
 from jtrainer.tagging.entities import EntityResolver
 from jtrainer.tagging.taxonomy import Taxonomy, current_tags_sql
+from jtrainer.text import canonical_display, normalize
 
 
 class InvalidTopic(MalformedResponse):
@@ -128,6 +129,8 @@ class Tagger:
         name = entity.get("canonical_name") if isinstance(entity, dict) else None
         if not isinstance(name, str) or not name.strip():
             raise MalformedResponse("missing entity.canonical_name", text)
+        if not normalize(canonical_display(name)):  # e.g. only punctuation
+            raise MalformedResponse(f"entity.canonical_name {name!r} has no letters", text)
         aliases = entity.get("aliases") or []
         if not isinstance(aliases, list):
             raise MalformedResponse("entity.aliases must be a list", text)

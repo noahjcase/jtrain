@@ -101,6 +101,27 @@ def test_clean_text():
     assert clean_text(None) == ""
 
 
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        ("the", "the"),
+        ('"the"', "the"),
+        ("The The", "the"),
+        ("a", "a"),
+        ("An", "an"),
+        ("What is the?", "the"),
+        ("what is", ""),
+        ("the Beatles", "beatles"),
+    ],
+)
+def test_article_only_responses_keep_their_word(response, expected):
+    """Regression: responses that are an article ("the", the band The The) normalized to "",
+    so they could never be matched and crashed tagging (empty entity name)."""
+    assert normalize(response) == expected
+    if expected:
+        assert response_key(response) == expected
+
+
 @given(st.text())
 def test_property_idempotent(x):
     assert normalize(normalize(x)) == normalize(x)

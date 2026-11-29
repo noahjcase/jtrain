@@ -264,3 +264,31 @@ def test_interrupted_sample_resumes_same_clues(setup):
     report = tagger.tag_clues(ids)
     assert report.already_tagged == 4 and report.tagged == 2
     assert len(llm.calls) == calls + 2
+
+
+def test_entity_that_is_an_article_is_stored(setup):
+    """Regression: a clue whose response is the word "the" got entity "the", which
+    normalized to "" and crashed batch collection."""
+    db, tagger, llm = setup
+    cid = clue_id_by_response(db, "gold")
+    llm.register(
+        tagger.request_for(cid),
+        '{"topic_id": "science", "secondary_topic": null, '
+        '"entity": {"canonical_name": "the", "aliases": ["The"]}}',
+    )
+    assert tagger.tag_clue(cid)
+    assert db.execute("SELECT canonical_key FROM entities").fetchall() == [("the",)]
+
+
+def test_entity_without_letters_is_a_failure_not_a_crash(setup):
+    db, tagger, llm = setup
+    cid = clue_id_by_response(db, "gold")
+    bad = (
+        '{"topic_id": "science", "secondary_topic": null, '
+        '"entity": {"canonical_name": "?!", "aliases": []}}'
+    )
+    llm.register(tagger.request_for(cid), bad)
+    batch_id, _ = tagger.submit_batch(llm, [cid])
+    report = tagger.collect_batch(llm, batch_id)
+    assert report.failed == {"malformed": 1} and report.tagged == 0
+    assert db.execute("SELECT reason FROM tag_failures").fetchone() == ("malformed",)

@@ -47,13 +47,16 @@ def fold(s: str) -> str:
 
 
 def _strip_leading(tokens: list[str]) -> list[str]:
+    """Drop "what is"-style prefixes and leading articles, never an article that is the last
+    word: some responses are an article ("the", "The The") and must not normalize to "".
+    A bare prefix ("what is") still normalizes to "", like a pass."""
     changed = True
     while changed and tokens:
         changed = False
         if len(tokens) >= 2 and tokens[0] in _PREFIX_FIRST and tokens[1] in _PREFIX_VERBS:
             tokens = tokens[2:]
             changed = True
-        elif (tokens and tokens[0] in _CONTRACTIONS) or (tokens and tokens[0] in _ARTICLES):
+        elif len(tokens) > 1 and (tokens[0] in _CONTRACTIONS or tokens[0] in _ARTICLES):
             tokens = tokens[1:]
             changed = True
     return tokens

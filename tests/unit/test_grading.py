@@ -159,3 +159,10 @@ def test_golden_no_llm():
         if not v.needs_review and v.correct != case["expected"]:
             wrong.append((case["response"], case["user_response"], v.correct, v.detail))
     assert not wrong, wrong
+
+
+def test_article_response_graded_exactly(db):
+    """Regression: "the" normalized to "", so a correct "the" could never match."""
+    v = grade("the", "What is the?", CFG, judge=make_judge(db, Boom()))
+    assert v.correct is True and v.grader == "exact"
+    assert grade('"the"', "the", CFG, judge=make_judge(db, Boom())).correct is True
